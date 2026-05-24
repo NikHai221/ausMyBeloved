@@ -3,6 +3,7 @@
 
 #include <vector>
 #include <utility>
+#include <libds/adt/sorts.hpp>
 
 template <typename T>
 class DataFrame {
@@ -55,5 +56,15 @@ void UniProc::execute(Iterator begin, Iterator end, Predicate predicate, Process
         }
     }
 }
+
+template <typename T>
+class Sorter {
+private:
+    ds::adt::QuickSort<T> qs_algorithm;
+public:
+    void sort(ds::amt::ImplicitSequence<T>& seq, std::function<bool(const T&, const T&)> comparator) {
+        qs_algorithm.sort(seq, comparator);
+    }
+};
 
 #endif

@@ -3,6 +3,7 @@
 #include <vector>
 #include <string>
 #include <sstream>
+#include <functional>
 #include "data_frame.hpp"
 #include "csv_loader.hpp"
 #include <libds/amt/explicit_hierarchy.hpp>
@@ -10,9 +11,9 @@
 #include <libds/adt/table.hpp> 
 
 // ==========================================
-// OPERÁTORY PRE ŠTRUKTÚRU IP
-// Umožňujú správne matematické porovnávanie
-// v štruktúre Treap (binárny vyhľadávací strom).
+// OPERATORS FOR IP STRUCTURE
+// Enables mathematical comparison in the 
+// Treap structure (binary search tree).
 // ==========================================
 
 inline bool operator==(const IP& a, const IP& b) {
@@ -25,7 +26,7 @@ inline bool operator<(const IP& a, const IP& b) {
         if (a.ip[i] < b.ip[i]) return true;
         if (a.ip[i] > b.ip[i]) return false;
     }
-    return false; // Sú úplne zhodné
+    return false; // They are strictly equal
 }
 
 inline bool operator>(const IP& a, const IP& b) {
@@ -37,8 +38,31 @@ inline bool operator!=(const IP& a, const IP& b) {
 }
 
 // ==========================================
-// OPERÁTORY PRE IMPLICIT SEQUENCE (OPRAVA KOMPILÁCIE)
-// Knižnica libds ich vyžaduje na kompiláciu tabuľky.
+// OPERATORS FOR FlowRecord STRUCTURE
+// Required by libds 'equality_comparable' concept 
+// when storing objects into sequences (Level 4)
+// ==========================================
+
+inline bool operator==(const FlowRecord& a, const FlowRecord& b) {
+    return a.src_ip == b.src_ip && 
+           a.dst_ip == b.dst_ip &&
+           a.src_port == b.src_port && 
+           a.dst_port == b.dst_port &&
+           a.packets == b.packets && 
+           a.packets_rev == b.packets_rev &&
+           a.bytes == b.bytes && 
+           a.bytes_rev == b.bytes_rev &&
+           a.time_first == b.time_first && 
+           a.time_last == b.time_last &&
+           a.duration == b.duration;
+}
+
+inline bool operator!=(const FlowRecord& a, const FlowRecord& b) {
+    return !(a == b);
+}
+
+// ==========================================
+// OPERATORS FOR IMPLICIT SEQUENCE
 // ==========================================
 
 inline bool operator==(const ds::amt::ImplicitSequence<FlowRecord*>& a, const ds::amt::ImplicitSequence<FlowRecord*>& b) {
@@ -51,91 +75,91 @@ inline bool operator!=(const ds::amt::ImplicitSequence<FlowRecord*>& a, const ds
 }
 
 // ==========================================
-// ŠTRUKTÚRY PRE HIERARCHIU IP ADRIES
+// STRUCTURES FOR IP ADDRESS HIERARCHY
 // ==========================================
 
 struct IPNodeData {
-    int hodnotaOktetu = -1; 
-    ds::amt::ImplicitSequence<FlowRecord*> zaznamy; 
+    int octetValue = -1; 
+    ds::amt::ImplicitSequence<FlowRecord*> records; 
     
-    bool operator==(const IPNodeData& ine) const {
-        return hodnotaOktetu == ine.hodnotaOktetu;
+    bool operator==(const IPNodeData& other) const {
+        return octetValue == other.octetValue;
     }
 };
 
 using IPHierarchy = ds::amt::MultiWayExplicitHierarchy<IPNodeData>;
 using NodeBlock = IPHierarchy::BlockType;
 
-inline IPHierarchy vybudujIPHierarchiu(std::vector<FlowRecord>& suroveData) {
-    IPHierarchy strom;
-    NodeBlock& koren = strom.emplaceRoot();
-    koren.data.hodnotaOktetu = -1; 
+inline IPHierarchy buildIPHierarchy(std::vector<FlowRecord>& rawData) {
+    IPHierarchy tree;
+    NodeBlock& root = tree.emplaceRoot();
+    root.data.octetValue = -1; 
     
-    for (FlowRecord& zaznam : suroveData) {
-        NodeBlock* aktualny = &koren;
+    for (FlowRecord& record : rawData) {
+        NodeBlock* current = &root;
         for (int i = 0; i < 4; ++i) {
-            int hladanyOktet = zaznam.src_ip.ip[i];
-            NodeBlock* dalsiUzol = nullptr;
-            size_t pocetSynov = strom.degree(*aktualny);
+            int searchOctet = record.src_ip.ip[i];
+            NodeBlock* nextNode = nullptr;
+            size_t sonCount = tree.degree(*current);
             
-            for (size_t j = 0; j < pocetSynov; ++j) {
-                NodeBlock* syn = strom.accessSon(*aktualny, j);
-                if (syn != nullptr && syn->data.hodnotaOktetu == hladanyOktet) {
-                    dalsiUzol = syn;
+            for (size_t j = 0; j < sonCount; ++j) {
+                NodeBlock* son = tree.accessSon(*current, j);
+                if (son != nullptr && son->data.octetValue == searchOctet) {
+                    nextNode = son;
                     break;
                 }
             }
             
-            if (dalsiUzol == nullptr) {
-                dalsiUzol = &strom.emplaceSon(*aktualny, pocetSynov);
-                dalsiUzol->data.hodnotaOktetu = hladanyOktet;
+            if (nextNode == nullptr) {
+                nextNode = &tree.emplaceSon(*current, sonCount);
+                nextNode->data.octetValue = searchOctet;
             }
-            aktualny = dalsiUzol;
+            current = nextNode;
         }
-        aktualny->data.zaznamy.emplaceLast().data = &zaznam;
+        current->data.records.emplaceLast().data = &record;
     }
-    return strom;
+    return tree;
 }
 
-class NavigatorHierarchie {
+class HierarchyNavigator {
 private:
-    IPHierarchy* m_strom;
-    NodeBlock* m_aktualny;
+    IPHierarchy* m_tree;
+    NodeBlock* m_current;
 
 public:
-    NavigatorHierarchie(IPHierarchy& strom) : m_strom(&strom), m_aktualny(strom.accessRoot()) {}
+    HierarchyNavigator(IPHierarchy& tree) : m_tree(&tree), m_current(tree.accessRoot()) {}
 
-    NodeBlock* aktualny() const { return m_aktualny; }
+    NodeBlock* current() const { return m_current; }
 
-    bool mozeIstVyssie() const {
-        return m_aktualny != nullptr && m_strom->accessParent(*m_aktualny) != nullptr;
+    bool canGoUp() const {
+        return m_current != nullptr && m_tree->accessParent(*m_current) != nullptr;
     }
 
-    bool chodVyssie() {
-        if (mozeIstVyssie()) {
-            m_aktualny = m_strom->accessParent(*m_aktualny);
+    bool goUp() {
+        if (canGoUp()) {
+            m_current = m_tree->accessParent(*m_current);
             return true;
         }
         return false;
     }
 
-    size_t pocetSynov() const {
-        if (m_aktualny == nullptr) return 0;
-        return m_strom->degree(*m_aktualny);
+    size_t sonCount() const {
+        if (m_current == nullptr) return 0;
+        return m_tree->degree(*m_current);
     }
 
-    size_t uroven() const {
-        if (m_aktualny == nullptr) return 0;
-        return m_strom->level(*m_aktualny);
+    size_t level() const {
+        if (m_current == nullptr) return 0;
+        return m_tree->level(*m_current);
     }
 
-    bool prediNaOktet(int hladanyOktet) {
-        if (m_aktualny == nullptr) return false;
-        size_t pocet = pocetSynov();
-        for (size_t i = 0; i < pocet; ++i) {
-            NodeBlock* syn = m_strom->accessSon(*m_aktualny, i);
-            if (syn != nullptr && syn->data.hodnotaOktetu == hladanyOktet) {
-                m_aktualny = syn;
+    bool goToOctet(int searchOctet) {
+        if (m_current == nullptr) return false;
+        size_t count = sonCount();
+        for (size_t i = 0; i < count; ++i) {
+            NodeBlock* son = m_tree->accessSon(*m_current, i);
+            if (son != nullptr && son->data.octetValue == searchOctet) {
+                m_current = son;
                 return true;
             }
         }
@@ -144,279 +168,356 @@ public:
 };
 
 // ==========================================
-// PREDIKÁTY A POMOCNÉ FUNKCIE PRE FILTRE
+// PREDICATES AND HELPER FUNCTIONS FOR FILTERS
 // ==========================================
 
-bool predikatyVzdyPravda(const FlowRecord&) {
+bool predicateAlwaysTrue(const FlowRecord&) {
     return true;
 }
 
-void vypisZaznam(FlowRecord& r) {
+void printRecord(FlowRecord& r) {
     r.print();
 }
 
-template <typename Kolekcia>
-auto vlozDoKolekcie(Kolekcia& vystup) {
-    return [&](FlowRecord& r) { vystup.push_back(r); };
+template <typename Collection>
+auto insertIntoCollection(Collection& output) {
+    return [&](FlowRecord& r) { output.push_back(r); };
 }
 
-void vypisFiltrovane(DataFrame<FlowRecord>& filtrovane, UniProc& nastroj) {
-    nastroj.execute(filtrovane.begin(), filtrovane.end(), predikatyVzdyPravda, vypisZaznam);
+void printFiltered(DataFrame<FlowRecord>& filtered, UniProc& processor) {
+    processor.execute(filtered.begin(), filtered.end(), predicateAlwaysTrue, printRecord);
 }
 
-bool zhodaSMaskou(const IP& adresa, const IP& ciel, int maska) {
-    if (maska <= 0) return true;
-    if (maska > 32) maska = 32;
-    int celeOktety = maska / 8;
-    int zvysneBity = maska % 8;
+bool matchSubnetMask(const IP& address, const IP& target, int mask) {
+    if (mask <= 0) return true;
+    if (mask > 32) mask = 32;
+    int fullOctets = mask / 8;
+    int remainingBits = mask % 8;
 
-    for (int i = 0; i < celeOktety; ++i) {
-        if (adresa.ip[i] != ciel.ip[i]) return false;
+    for (int i = 0; i < fullOctets; ++i) {
+        if (address.ip[i] != target.ip[i]) return false;
     }
-    if (zvysneBity > 0 && celeOktety < 4) {
-        unsigned char bitovaMaska = 0xFF << (8 - zvysneBity);
-        return (adresa.ip[celeOktety] & bitovaMaska) == (ciel.ip[celeOktety] & bitovaMaska);
+    if (remainingBits > 0 && fullOctets < 4) {
+        unsigned char bitMask = 0xFF << (8 - remainingBits);
+        return (address.ip[fullOctets] & bitMask) == (target.ip[fullOctets] & bitMask);
     }
     return true;
 }
 
-void zozbierajZaznamy(IPHierarchy& strom, NodeBlock* uzol, DataFrame<FlowRecord>& vystup) {
-    if (!uzol) return;
+void collectRecords(IPHierarchy& tree, NodeBlock* node, DataFrame<FlowRecord>& output) {
+    if (!node) return;
     
-    if (strom.level(*uzol) == 4) {
-        for (FlowRecord* ptr : uzol->data.zaznamy) {
+    if (tree.level(*node) == 4) {
+        for (FlowRecord* ptr : node->data.records) {
             if (ptr != nullptr) {
-                vystup.push_back(*ptr);
+                output.push_back(*ptr);
             }
         }
         return;
     }
     
-    size_t pocetSynov = strom.degree(*uzol);
-    for (size_t i = 0; i < pocetSynov; ++i) {
-        NodeBlock* syn = strom.accessSon(*uzol, i);
-        if (syn) zozbierajZaznamy(strom, syn, vystup);
+    size_t sonCount = tree.degree(*node);
+    for (size_t i = 0; i < sonCount; ++i) {
+        NodeBlock* son = tree.accessSon(*node, i);
+        if (son) collectRecords(tree, son, output);
     }
 }
 
 // ==========================================
-// FUNKCIE PRE KONZOLOVÝ VSTUP
+// CONSOLE INPUT FUNCTIONS
 // ==========================================
 
-bool nacitajCislo(const std::string& vyzva, int& hodnota) {
+bool readInteger(const std::string& prompt, int& value) {
     while (true) {
-        std::cout << vyzva;
-        std::string riadok;
-        if (!std::getline(std::cin, riadok)) return false;
-        std::istringstream stream(riadok);
-        if ((stream >> hodnota) && (stream >> std::ws).eof()) return true;
-        std::cout << "Neplatna hodnota! \n";
+        std::cout << prompt;
+        std::string line;
+        if (!std::getline(std::cin, line)) return false;
+        std::istringstream stream(line);
+        if ((stream >> value) && (stream >> std::ws).eof()) return true;
+        std::cout << "Invalid value! \n";
     }
 }
 
-bool nacitajDlhsiRozsah(const std::string& vyzva, long& minHodnota, long& maxHodnota) {
+bool readLongRange(const std::string& prompt, long& minValue, long& maxValue) {
     while (true) {
-        std::cout << vyzva;
-        std::string riadok;
-        if (!std::getline(std::cin, riadok)) return false;
-        for (char& c : riadok) { if (c == ',' || c == ';' || c == '-') c = ' '; }
-        std::istringstream stream(riadok);
-        if ((stream >> minHodnota >> maxHodnota) && (stream >> std::ws).eof()) {
-            if (minHodnota > maxHodnota) std::swap(minHodnota, maxHodnota);
+        std::cout << prompt;
+        std::string line;
+        if (!std::getline(std::cin, line)) return false;
+        for (char& c : line) { if (c == ',' || c == ';' || c == '-') c = ' '; }
+        std::istringstream stream(line);
+        if ((stream >> minValue >> maxValue) && (stream >> std::ws).eof()) {
+            if (minValue > maxValue) std::swap(minValue, maxValue);
             return true;
         }
-        std::cout << "Neplatny rozsah (skuste napr. 100 200).\n";
+        std::cout << "Invalid range (try e.g. 100 200).\n";
     }
 }
 
-bool nacitajCiselnyRozsah(const std::string& vyzva, int& minHodnota, int& maxHodnota) {
+bool readIntRange(const std::string& prompt, int& minValue, int& maxValue) {
     long minL = 0, maxL = 0;
-    if (!nacitajDlhsiRozsah(vyzva, minL, maxL)) return false;
-    minHodnota = static_cast<int>(minL);
-    maxHodnota = static_cast<int>(maxL);
+    if (!readLongRange(prompt, minL, maxL)) return false;
+    minValue = static_cast<int>(minL);
+    maxValue = static_cast<int>(maxL);
     return true;
 }
 
 // ==========================================
-//              HLAVNÁ FUNKCIA
+//              MAIN FUNCTION
 // ==========================================
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cout << "Zly vstup - chyba nazov suboru\n";
+        std::cout << "Invalid input - missing file name\n";
         return 1;
     }
-    std::vector<FlowRecord> suroveData;
-    suroveData = loadCSV(argv[1]);
+    std::vector<FlowRecord> rawData;
+    rawData = loadCSV(argv[1]);
 
-    if (suroveData.empty()) {
-        std::cerr << "Koniec programu, zly subor alebo prazdne data.\n";
+    if (rawData.empty()) {
+        std::cerr << "Program terminated: invalid file or empty data.\n";
         return 1;
     }
 
-    // Vybudovanie hierarchie (Strom)
-    IPHierarchy ipStrom = vybudujIPHierarchiu(suroveData);
-    NavigatorHierarchie navigator(ipStrom);
+    // Build hierarchy (Tree)
+    IPHierarchy ipTree = buildIPHierarchy(rawData);
+    HierarchyNavigator navigator(ipTree);
     
-    // Vybudovanie tabuľky Treap
-    ds::adt::Treap<IP, ds::amt::ImplicitSequence<FlowRecord*>> ipTabulka;
+    // Build Treap table
+    ds::adt::Treap<IP, ds::amt::ImplicitSequence<FlowRecord*>> ipTable;
 
-    for (FlowRecord& r : suroveData) {
-        if (!ipTabulka.contains(r.src_ip)) {
-            ipTabulka.insert(r.src_ip, ds::amt::ImplicitSequence<FlowRecord*>());
+    for (FlowRecord& r : rawData) {
+        if (!ipTable.contains(r.src_ip)) {
+            ipTable.insert(r.src_ip, ds::amt::ImplicitSequence<FlowRecord*>());
         }
-        ipTabulka.find(r.src_ip).emplaceLast().data = &r;
+        ipTable.find(r.src_ip).emplaceLast().data = &r;
     }
 
-    DataFrame<FlowRecord> hlavnyDataFrame(std::move(suroveData));
-    UniProc nastrojNaSpracovanie;
+    DataFrame<FlowRecord> mainDataFrame(std::move(rawData));
+    UniProc uniProcessor;
 
-    bool aplikaciaBezi = true;
-    while (aplikaciaBezi) { 
+    bool appRunning = true;
+    while (appRunning) { 
         std::cout << "\n=============================================\n";
-        std::cout << "--- HLAVNE MENU ---\n";
-        std::cout << "[Hierarchia] Aktualna hlbka (0 = koren, 4 = list): " << navigator.uroven() << "\n";
+        std::cout << "--- MAIN MENU ---\n";
+        std::cout << "[Hierarchy] Current depth (0 = root, 4 = leaf): " << navigator.level() << "\n";
         
-        if (navigator.uroven() < 4) {
-            size_t pocet = navigator.pocetSynov();
-            if (pocet > 0) {
-                std::cout << "Dostupne vetvy (oktety): ";
-                for (size_t i = 0; i < pocet; ++i) {
-                    NodeBlock* syn = ipStrom.accessSon(*navigator.aktualny(), i);
-                    if (syn) std::cout << syn->data.hodnotaOktetu << " ";
+        if (navigator.level() < 4) {
+            size_t count = navigator.sonCount();
+            if (count > 0) {
+                std::cout << "Available branches (octets): ";
+                for (size_t i = 0; i < count; ++i) {
+                    NodeBlock* son = ipTree.accessSon(*navigator.current(), i);
+                    if (son) std::cout << son->data.octetValue << " ";
                 }
                 std::cout << "\n";
             } else {
-                std::cout << "Ziadne podradene oktety.\n";
+                std::cout << "No subordinate octets.\n";
             }
         } else {
-            std::cout << "Ste na konci (vsetky oktety IP adresy su zadane).\n";
+            std::cout << "You have reached a leaf (all IP address octets specified).\n";
         }
 
-        std::cout << "\nAKCIE:\n";
-        std::cout << " 1. Prejst hlbsie do podvetvy (vybrat oktet)\n";
-        std::cout << " 2. Ist o uroven vyssie (krok spat)\n";
-        std::cout << " 3. Spustit Filter 1: podla cielovej IP a portov (nad aktualnym podstromom)\n";
-        std::cout << " 4. Spustit Filter 2: podla prenesenych bytov (nad aktualnym podstromom)\n";
-        std::cout << " 5. Vypisat vsetky zaznamy v aktualnom podstrome\n";
-        std::cout << " 6. Rychle vyhladavanie cez tabulku (zadajte presnu zdrojovu IP)\n";
-        std::cout << " 7. Ukoncit program\n";
-        std::cout << "Vasa volba: ";
+        std::cout << "\nACTIONS:\n";
+        std::cout << " 1. Go deeper into a sub-branch (select octet)\n";
+        std::cout << " 2. Go one level up (step back)\n";
+        std::cout << " 3. Filter / Print records in the current subtree\n";
+        std::cout << " 4. Quick search via table (enter exact source IP)\n";
+        std::cout << " 5. Exit program\n";
+        std::cout << "Your choice: ";
         
-        std::string vstupMenu;
-        if (!std::getline(std::cin, vstupMenu)) break;
+        std::string menuInput;
+        if (!std::getline(std::cin, menuInput)) break;
 
-        int volba;
-        std::istringstream stream(vstupMenu);
-        if (!(stream >> volba)) {
-            std::cout << "Neplatny vstup. Zadajte cislo (1-7).\n";
+        int choice;
+        std::istringstream stream(menuInput);
+        if (!(stream >> choice)) {
+            std::cout << "Invalid input. Enter a number (1-5).\n";
             continue;
         }
 
-        // --- Navigácia ---
-        if (volba == 1) {
-            if (navigator.uroven() >= 4) {
-                std::cout << "-> Ste na konci (v liste), neda sa ist hlbsie.\n";
+        // --- Navigation ---
+        if (choice == 1) {
+            if (navigator.level() >= 4) {
+                std::cout << "-> You are at a leaf node, cannot go deeper.\n";
             } else {
-                int zadanyOktet;
-                if (nacitajCislo("Zadajte hodnotu oktetu, na ktory chcete prejst: ", zadanyOktet)) {
-                    if (navigator.prediNaOktet(zadanyOktet)) {
-                        std::cout << "-> Uspesne ste presli na oktet " << zadanyOktet << ".\n";
+                int targetOctet;
+                if (readInteger("Enter the octet value you want to navigate to: ", targetOctet)) {
+                    if (navigator.goToOctet(targetOctet)) {
+                        std::cout << "-> Successfully navigated to octet " << targetOctet << ".\n";
                     } else {
-                        std::cout << "-> Chyba: Oktet " << zadanyOktet << " sa v tejto vetve nenachadza!\n";
+                        std::cout << "-> Error: Octet " << targetOctet << " is not present in this branch!\n";
                     }
                 }
             }
         } 
-        else if (volba == 2) {
-            if (navigator.chodVyssie()) {
-                std::cout << "-> Presunuli ste sa o uroven vyssie.\n";
+        else if (choice == 2) {
+            if (navigator.goUp()) {
+                std::cout << "-> Moved one level up.\n";
             } else {
-                std::cout << "-> Ste v koreni, vyssie sa neda ist.\n";
+                std::cout << "-> You are at the root, cannot go any higher.\n";
             }
         } 
         
-        // --- Filtre (Inteligentne aplikované buď na všetko, alebo na podstrom) ---
-        else if (volba >= 3 && volba <= 5) {
-            DataFrame<FlowRecord>* dataNaFiltrovanie;
-            DataFrame<FlowRecord> zozbieraneData({}); // Lokálna kópia ak sme v podstrome
+        // --- Filter execution / Printing ---
+        else if (choice == 3) {
+            DataFrame<FlowRecord>* dataToFilter;
+            DataFrame<FlowRecord> collectedData({}); 
 
-            // Optimalizácia: ak sme v koreni, použijeme rovno hlavný DataFrame so všetkými dátami
-            if (navigator.uroven() == 0) {
-                dataNaFiltrovanie = &hlavnyDataFrame;
-                std::cout << "\n-> Aplikujem filter na cely subor (" << dataNaFiltrovanie->size() << " zaznamov).\n";
+            if (navigator.level() == 0) {
+                dataToFilter = &mainDataFrame;
+                std::cout << "\n-> Preparing data from the entire file (" << dataToFilter->size() << " records).\n";
             } else {
-                zozbierajZaznamy(ipStrom, navigator.aktualny(), zozbieraneData);
-                dataNaFiltrovanie = &zozbieraneData;
-                std::cout << "\n-> Aplikujem filter na aktualny podstrom (" << dataNaFiltrovanie->size() << " zaznamov).\n";
+                collectRecords(ipTree, navigator.current(), collectedData);
+                dataToFilter = &collectedData;
+                std::cout << "\n-> Preparing data from the current subtree (" << dataToFilter->size() << " records).\n";
             }
 
-            if (dataNaFiltrovanie->size() == 0) {
-                std::cout << "Ziadne data na spracovanie.\n";
+            if (dataToFilter->size() == 0) {
+                std::cout << "No data to process.\n";
                 continue;
             }
 
-            if (volba == 3) {
-                std::string ipText; int maska, portMin, portMax;
-                std::cout << "Cielova IP (DST IP): ";
+            std::cout << "\nSelect filter type:\n";
+            std::cout << " 1. Filter by Destination IP and Ports\n";
+            std::cout << " 2. Filter by transferred bytes\n";
+            std::cout << " 3. No filter (select all records)\n";
+            
+            int filterType;
+            if (!readInteger("Your choice (1-3): ", filterType)) continue;
+
+            std::function<bool(const FlowRecord&)> selectedPredicate;
+
+            if (filterType == 1) {
+                std::string ipText; int mask, portMin, portMax;
+                std::cout << "Destination IP (DST IP): ";
                 if (!std::getline(std::cin, ipText) || ipText.empty()) continue;
-                if (!nacitajCislo("Maska (0-32): ", maska)) continue;
-                if (!nacitajCiselnyRozsah("Porty (min max): ", portMin, portMax)) continue;
+                if (!readInteger("Subnet mask (0-32): ", mask)) continue;
+                if (!readIntRange("Ports (min max): ", portMin, portMax)) continue;
 
-                DataFrame<FlowRecord> filtrovane({});
-                IP ciel = createIP(ipText);
-                auto predikatUtok = [&](const FlowRecord& r) { return zhodaSMaskou(r.dst_ip, ciel, maska) && (r.dst_port >= portMin && r.dst_port <= portMax); };
-                nastrojNaSpracovanie.execute(dataNaFiltrovanie->begin(), dataNaFiltrovanie->end(), predikatUtok, vlozDoKolekcie(filtrovane));
-                std::cout << "\nVYSLEDOK FILTRA:\n";
-                vypisFiltrovane(filtrovane, nastrojNaSpracovanie);
+                IP targetIP = createIP(ipText);
+                selectedPredicate = [targetIP, mask, portMin, portMax](const FlowRecord& r) { 
+                    return matchSubnetMask(r.dst_ip, targetIP, mask) && (r.dst_port >= portMin && r.dst_port <= portMax); 
+                };
             } 
-            else if (volba == 4) {
-                long bajtyMin, bajtyMax;
-                if (!nacitajDlhsiRozsah("Rozsah bytov (min max): ", bajtyMin, bajtyMax)) continue;
+            else if (filterType == 2) {
+                long bytesMin, bytesMax;
+                if (!readLongRange("Bytes range (min max): ", bytesMin, bytesMax)) continue;
 
-                DataFrame<FlowRecord> filtrovane({});
-                auto predikatVelkost = [&](const FlowRecord& r) { return r.bytes >= bajtyMin && r.bytes <= bajtyMax; };
-                nastrojNaSpracovanie.execute(dataNaFiltrovanie->begin(), dataNaFiltrovanie->end(), predikatVelkost, vlozDoKolekcie(filtrovane));
-                std::cout << "\nVYSLEDOK FILTRA:\n";
-                vypisFiltrovane(filtrovane, nastrojNaSpracovanie);
+                selectedPredicate = [bytesMin, bytesMax](const FlowRecord& r) { 
+                    return r.bytes >= bytesMin && r.bytes <= bytesMax; 
+                };
             } 
-            else if (volba == 5) {
-                std::cout << "\nVSETKY ZAZNAMY:\n";
-                nastrojNaSpracovanie.execute(dataNaFiltrovanie->begin(), dataNaFiltrovanie->end(), predikatyVzdyPravda, vypisZaznam);
+            else if (filterType == 3) {
+                selectedPredicate = predicateAlwaysTrue;
+            } else {
+                std::cout << "Unknown filter choice.\n";
+                continue;
+            }
+
+            // === SORTING LOGIC INTERSECTION (Level 4) ===
+            std::cout << "Do you want to SORT the retrieved data before printing (Level 4)? (y/n): ";
+            std::string sortAnswer;
+            std::getline(std::cin, sortAnswer);
+
+            if (sortAnswer == "y" || sortAnswer == "Y") {
+                std::cout << "\nSelect sorting comparator:\n";
+                std::cout << " 1. compareDurations (by flow duration, ascending)\n";
+                std::cout << " 2. comparePackets (by sent packets, ascending)\n";
+                int comparatorChoice;
+                if (!readInteger("Your choice (1-2): ", comparatorChoice)) continue;
+
+                std::function<bool(const FlowRecord&, const FlowRecord&)> comparator;
+                std::function<void(const FlowRecord&)> printProc;
+
+                if (comparatorChoice == 1) {
+                    comparator = [](const FlowRecord& a, const FlowRecord& b) {
+                        return a.duration < b.duration;
+                    };
+                    printProc = [](const FlowRecord& r) {
+                        r.print();
+                        std::cout << "  -> [Sorted by: duration = " << r.duration << "]\n";
+                    };
+                } else if (comparatorChoice == 2) {
+                    comparator = [](const FlowRecord& a, const FlowRecord& b) {
+                        if (a.packets == b.packets) {
+                            return a.packets_rev < b.packets_rev;
+                        }
+                        return a.packets < b.packets;
+                    };
+                    printProc = [](const FlowRecord& r) {
+                        r.print();
+                        std::cout << "  -> [Sorted by: packets = " << r.packets << ", packets_rev = " << r.packets_rev << "]\n";
+                    };
+                } else {
+                    std::cout << "Unknown comparator choice.\n";
+                    continue;
+                }
+
+                ds::amt::ImplicitSequence<FlowRecord> sortedStructure;
+                auto procInsertInto = [&sortedStructure](const FlowRecord& r) {
+                    sortedStructure.emplaceLast().data = r;
+                };
+
+                // Filter data into the sequence structure
+                uniProcessor.execute(dataToFilter->begin(), dataToFilter->end(), selectedPredicate, procInsertInto);
+
+                if (sortedStructure.size() == 0) {
+                    std::cout << "Filter returned no data to sort.\n";
+                    continue;
+                }
+
+                std::cout << "Starting QuickSort... (" << sortedStructure.size() << " records)\n";
+                Sorter<FlowRecord> sorter;
+                sorter.sort(sortedStructure, comparator);
+
+                std::cout << "\n--- FILTER RESULT (SORTED DATA) ---\n";
+                uniProcessor.execute(sortedStructure.begin(), sortedStructure.end(), predicateAlwaysTrue, printProc);
+
+            } else {
+                // Original unsorted behavior
+                DataFrame<FlowRecord> filteredData({});
+                uniProcessor.execute(dataToFilter->begin(), dataToFilter->end(), selectedPredicate, insertIntoCollection(filteredData));
+                
+                std::cout << "\n--- FILTER RESULT (UNSORTED DATA) ---\n";
+                if (filteredData.size() == 0) {
+                    std::cout << "Filter returned no data.\n";
+                } else {
+                    printFiltered(filteredData, uniProcessor);
+                }
             }
         } 
         
-        // --- Tabuľka ---
-        else if (volba == 6) {
-            std::cout << "\n--- VYHLADAVANIE CEZ TABULKU (SRC IP) ---\n";
-            std::cout << "Zadajte zdrojovu IP adresu (napr. 147.32.84.165): ";
-            std::string hladanaIpText;
+        // --- Table ---
+        else if (choice == 4) {
+            std::cout << "\n--- TABLE SEARCH (SRC IP) ---\n";
+            std::cout << "Enter source IP address (e.g., 147.32.84.165): ";
+            std::string searchIpText;
             
-            if (std::getline(std::cin, hladanaIpText) && !hladanaIpText.empty()) {
-                IP hladanaIp = createIP(hladanaIpText);
+            if (std::getline(std::cin, searchIpText) && !searchIpText.empty()) {
+                IP searchIp = createIP(searchIpText);
 
-                if (ipTabulka.contains(hladanaIp)) {
-                    auto& najdeneZaznamy = ipTabulka.find(hladanaIp);
+                if (ipTable.contains(searchIp)) {
+                    auto& foundRecords = ipTable.find(searchIp);
                     
-                    std::cout << "\n-> Najdenych " << najdeneZaznamy.size() << " zaznamov pre IP " << hladanaIpText << ":\n";
-                    for (FlowRecord* ptr : najdeneZaznamy) {
+                    std::cout << "\n-> Found " << foundRecords.size() << " records for IP " << searchIpText << ":\n";
+                    for (FlowRecord* ptr : foundRecords) {
                         if (ptr != nullptr) {
                             ptr->print();
                         }
                     }
                 } else {
-                    std::cout << "\n-> Informacia: Ziadne zaznamy pre IP adresu " << hladanaIpText << " neexistuju.\n";
+                    std::cout << "\n-> Info: No records exist for IP address " << searchIpText << ".\n";
                 }
             }
         } 
         
-        // --- Koniec ---
-        else if (volba == 7) {
-            aplikaciaBezi = false;
-            std::cout << "Ukoncujem aplikaciu.\n";
+        // --- Exit ---
+        else if (choice == 5) {
+            appRunning = false;
+            std::cout << "Exiting program.\n";
         } 
         else {
-            std::cout << "Neznama volba v menu. Skuste to znova.\n";
+            std::cout << "Unknown menu choice. Try again.\n";
         }
     }
     
