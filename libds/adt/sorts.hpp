@@ -321,9 +321,9 @@ void QuickSort<T>::sort(
     amt::ImplicitSequence<T> &is,
     std::function<bool(const T &, const T &)> compare
 ) {
-    (void)is;
-    (void)compare;
-    throw std::runtime_error("Not implemented yet.");
+    if (!is.isEmpty()) {
+        quick(is, compare, 0, is.size() - 1);
+    }
 }
 
 template<typename T>
@@ -333,11 +333,36 @@ void QuickSort<T>::quick(
     std::size_t min,
     std::size_t max
 ) {
-    (void)is;
-    (void)compare;
-    (void)min;
-    (void)max;
-    throw std::runtime_error("Not implemented yet.");
+    T pivot = is.access(min + (max - min) / 2)->data;
+    std::size_t left = min;
+    std::size_t right = max;
+
+    do {
+        while (compare(is.access(left)->data, pivot)) {
+            ++left;
+        }
+        
+        while (right > 0 && compare(pivot, is.access(right)->data)) {
+            --right;
+        }
+
+        if (left <= right) {
+            std::swap(is.access(left)->data, is.access(right)->data);
+            ++left;
+            
+            if (right > 0) {
+                --right;
+            }
+        }
+    } while (left <= right);
+
+    if (min < right) {
+        quick(is, compare, min, right);
+    }
+    
+    if (left < max) {
+        quick(is, compare, left, max);
+    }
 }
 
 template<typename T>
