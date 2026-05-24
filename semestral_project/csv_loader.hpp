@@ -14,14 +14,14 @@
         std::string toString() const;
     };
 
-    std::string IP::toString() const {
+    inline std::string IP::toString() const {
         return std::to_string(ip[0]) + "." +
         std::to_string(ip[1]) + "." + 
         std::to_string(ip[2]) + "." + 
         std::to_string(ip[3]);
     }
 
-    IP createIP(const std::string& ipStr) {
+    inline IP createIP(const std::string& ipStr) {
     IP ip = {0,0,0,0};
     std::stringstream ss(ipStr);
     std::string segment;
@@ -50,14 +50,14 @@
         void print() const;
     };
 
-    void FlowRecord::print() const {
+    inline void FlowRecord::print() const {
         std::cout << src_ip.toString() << " " << src_port 
                   << " " << dst_ip.toString() << " " << dst_port << " " << packets << " " 
                   << packets_rev << " " << bytes << " " << bytes_rev << " " << time_first << " " << time_last << " " << duration << std::endl;
     }
 
 
-    std::vector<FlowRecord> loadCSV(const std::string& filename) {
+    inline std::vector<FlowRecord> loadCSV(const std::string& filename) {
     std::vector<FlowRecord> data;
     std::ifstream file(filename);
     std::filesystem::path resolvedPath = filename;
