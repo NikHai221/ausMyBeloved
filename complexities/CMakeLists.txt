@@ -6,6 +6,7 @@ target_sources(complexities PRIVATE
     main.cpp
 )
 
+target_link_libraries(complexities PRIVATE ds)
 target_compile_options(complexities PRIVATE -Wall -Wextra -Wpedantic)
 
 set_target_properties(complexities PROPERTIES

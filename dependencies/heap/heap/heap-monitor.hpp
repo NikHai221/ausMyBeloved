@@ -30,18 +30,15 @@ private:
     HeapMonitor() = default;
 
 private:
-    std::map<std::intptr_t, std::string> m_allocations;
+    std::map<std::intptr_t, std::string> m_allocations{};
+    bool m_destructor_running{false};
 };
 
 } // namespace heap
 
-void *operator new (std::size_t sz, const char *file, int line);
 
-void operator delete (void *p) noexcept;
+#include <heap/header-begin.hpp>
 
-void operator delete (void *p, std::size_t n) noexcept;
-
-#define new new (__FILE__, __LINE__)
 
 #endif // NDEBUG
 

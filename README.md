@@ -148,7 +148,7 @@ v priečinku s dokumentáciou (`cd doc/semestral_project`).
 
 
 # Úniky pamäte
-Na kontrolu únikov pamäte v semestrálnej práci môžete použiť knižnicu `heap-monitor`, ktorá bola do projektu pridaná. Pre jej použitie je potrebné upraviť `semestral_project/CMakeLists.txt`:
+Na kontrolu únikov pamäte v semestrálnej práci použite knižnicu `heap-monitor`, ktorá sa nachádza medzi závislosťami projektu. Pre jej použitie je potrebné linkovať cieľ `heap-monitor` v súbore `semestral_project/CMakeLists.txt`:
 ```cmake
 target_link_libraries(semestral_project PRIVATE ds heap-monitor)
 ```
@@ -157,3 +157,15 @@ Pre aktivovanie kontroly je potrebné do každého **`.cpp`** súboru ako ako po
 #include <heap/heap-monitor.hpp>
 ```
 Knižnica potom eviduje všetky použitia operátorov `new` a `delete`.
+
+## Hlavičkové súbory
+Ak máte implementáciu funkcií (či už z dôvodu použitia šablón, optimalizácie alebo nerozvážnej organizácie zdrojového kódu) v hlavičkových súboroch, je potrebné aktivovať kontrolu úniku pamäte použitím direktívy:
+```cpp
+#include <heap/header-begin.hpp>
+
+```
+na začiatku súboru a direktívy:
+```cpp
+#include <heap/header-end.hpp>
+```
+na konci súboru. Príklad použitia sa nachádza v súbore `dummy.hpp`.

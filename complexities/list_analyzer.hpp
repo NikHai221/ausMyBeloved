@@ -41,8 +41,6 @@ protected:
 
 
 
-
-
 } // namespace cmx
 
 #endif

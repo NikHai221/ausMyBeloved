@@ -4,7 +4,7 @@ target_sources(semestral_project PRIVATE
     main.cpp
 )
 
-target_link_libraries(semestral_project PRIVATE ds)
+target_link_libraries(semestral_project PRIVATE ds heap-monitor)
 
 set_target_properties(semestral_project PROPERTIES
     CXX_STANDARD 23

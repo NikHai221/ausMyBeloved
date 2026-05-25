@@ -4,13 +4,11 @@
 #include <libds/amt/explicit_hierarchy.hpp>
 #include <libds/amt/sequence.hpp>
 #include <vector>
-#include "csv_loader.hpp" // Potrebné kvôli štruktúre FlowRecord
+#include "csv_loader.hpp" 
 
-// Štruktúra reprezentujúca dáta v jednom uzle hierarchie
 struct IPNodeData {
     int octetValue = -1; 
     
-    // Zoznam smerníkov na reálne záznamy
     ds::amt::ImplicitSequence<FlowRecord*> records;
 
     bool operator==(const IPNodeData& other) const {
@@ -21,7 +19,6 @@ struct IPNodeData {
 using IPHierarchy = ds::amt::MultiWayExplicitHierarchy<IPNodeData>;
 using NodeBlock = IPHierarchy::BlockType;
 
-// Funkcia na vybudovanie stromu
     inline IPHierarchy buildIPHierarchy(std::vector<FlowRecord>& rawData) {
     IPHierarchy tree;
     
@@ -92,22 +89,19 @@ public:
         return m_tree->level(*m_current);
     }
 
-    // NOVÁ METÓDA: Presun na syna podľa konkrétnej hodnoty oktetu
     bool moveToOctet(int targetOctet) {
         if (m_current == nullptr) return false;
 
         size_t currentDegree = degree();
-        // Prejdeme všetkých synov aktuálneho uzla
         for (size_t i = 0; i < currentDegree; ++i) {
             NodeBlock* son = m_tree->accessSon(*m_current, i);
-            // Ak má syn hľadanú hodnotu oktetu, presunieme sa na neho
             if (son != nullptr && son->data.octetValue == targetOctet) {
                 m_current = son;
-                return true; // Presun bol úspešný
+                return true; 
             }
         }
         
-        return false; // Syn s danou hodnotou sa nenašiel
+        return false; 
     }
 };
 
@@ -115,4 +109,4 @@ public:
 
 
 
-#endif // IP_HIERARCHY_HPP
+#endif 

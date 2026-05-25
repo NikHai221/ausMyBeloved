@@ -9,13 +9,9 @@
 #include <libds/amt/explicit_hierarchy.hpp>
 #include <libds/amt/implicit_sequence.hpp>
 #include <libds/adt/table.hpp> 
+#include <heap/heap-monitor.hpp>
 
-// ==========================================
-// OPERATORS FOR IP STRUCTURE
-// Enables mathematical comparison in the 
-// Treap structure (binary search tree).
-// ==========================================
-
+//ip
 inline bool operator==(const IP& a, const IP& b) {
     return a.ip[0] == b.ip[0] && a.ip[1] == b.ip[1] && 
            a.ip[2] == b.ip[2] && a.ip[3] == b.ip[3];
@@ -26,7 +22,7 @@ inline bool operator<(const IP& a, const IP& b) {
         if (a.ip[i] < b.ip[i]) return true;
         if (a.ip[i] > b.ip[i]) return false;
     }
-    return false; // They are strictly equal
+    return false; 
 }
 
 inline bool operator>(const IP& a, const IP& b) {
@@ -37,11 +33,7 @@ inline bool operator!=(const IP& a, const IP& b) {
     return !(a == b);
 }
 
-// ==========================================
-// OPERATORS FOR FlowRecord STRUCTURE
-// Required by libds 'equality_comparable' concept 
-// when storing objects into sequences (Level 4)
-// ==========================================
+//flowrecord
 
 inline bool operator==(const FlowRecord& a, const FlowRecord& b) {
     return a.src_ip == b.src_ip && 
@@ -61,10 +53,7 @@ inline bool operator!=(const FlowRecord& a, const FlowRecord& b) {
     return !(a == b);
 }
 
-// ==========================================
-// OPERATORS FOR IMPLICIT SEQUENCE
-// ==========================================
-
+//imp sec 
 inline bool operator==(const ds::amt::ImplicitSequence<FlowRecord*>& a, const ds::amt::ImplicitSequence<FlowRecord*>& b) {
     if (a.size() != b.size()) return false;
     return &a == &b; 
@@ -74,9 +63,7 @@ inline bool operator!=(const ds::amt::ImplicitSequence<FlowRecord*>& a, const ds
     return !(a == b);
 }
 
-// ==========================================
-// STRUCTURES FOR IP ADDRESS HIERARCHY
-// ==========================================
+//ip h
 
 struct IPNodeData {
     int octetValue = -1; 
@@ -167,9 +154,7 @@ public:
     }
 };
 
-// ==========================================
-// PREDICATES AND HELPER FUNCTIONS FOR FILTERS
-// ==========================================
+//filter
 
 bool predicateAlwaysTrue(const FlowRecord&) {
     return true;
@@ -223,9 +208,7 @@ void collectRecords(IPHierarchy& tree, NodeBlock* node, DataFrame<FlowRecord>& o
     }
 }
 
-// ==========================================
-// CONSOLE INPUT FUNCTIONS
-// ==========================================
+//input
 
 bool readInteger(const std::string& prompt, int& value) {
     while (true) {
@@ -249,7 +232,7 @@ bool readLongRange(const std::string& prompt, long& minValue, long& maxValue) {
             if (minValue > maxValue) std::swap(minValue, maxValue);
             return true;
         }
-        std::cout << "Invalid range (try e.g. 100 200).\n";
+        std::cout << "Invalid range.\n";
     }
 }
 
@@ -261,28 +244,27 @@ bool readIntRange(const std::string& prompt, int& minValue, int& maxValue) {
     return true;
 }
 
-// ==========================================
-//              MAIN FUNCTION
-// ==========================================
+
+//main
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cout << "Invalid input - missing file name\n";
+        std::cout << "missing file name\n";
         return 1;
     }
     std::vector<FlowRecord> rawData;
     rawData = loadCSV(argv[1]);
 
     if (rawData.empty()) {
-        std::cerr << "Program terminated: invalid file or empty data.\n";
+        std::cerr << "invalid file or empty data.\n";
         return 1;
     }
 
-    // Build hierarchy (Tree)
+    
     IPHierarchy ipTree = buildIPHierarchy(rawData);
     HierarchyNavigator navigator(ipTree);
     
-    // Build Treap table
+    
     ds::adt::Treap<IP, ds::amt::ImplicitSequence<FlowRecord*>> ipTable;
 
     for (FlowRecord& r : rawData) {
@@ -299,12 +281,12 @@ int main(int argc, char** argv) {
     while (appRunning) { 
         std::cout << "\n=============================================\n";
         std::cout << "--- MAIN MENU ---\n";
-        std::cout << "[Hierarchy] Current depth (0 = root, 4 = leaf): " << navigator.level() << "\n";
+        std::cout << "[Hierarchy] Current depth: " << navigator.level() << "\n";
         
         if (navigator.level() < 4) {
             size_t count = navigator.sonCount();
             if (count > 0) {
-                std::cout << "Available branches (octets): ";
+                std::cout << "Available branches : ";
                 for (size_t i = 0; i < count; ++i) {
                     NodeBlock* son = ipTree.accessSon(*navigator.current(), i);
                     if (son) std::cout << son->data.octetValue << " ";
@@ -314,14 +296,14 @@ int main(int argc, char** argv) {
                 std::cout << "No subordinate octets.\n";
             }
         } else {
-            std::cout << "You have reached a leaf (all IP address octets specified).\n";
+            std::cout << "You have reached a leaf.\n";
         }
 
         std::cout << "\nACTIONS:\n";
-        std::cout << " 1. Go deeper into a sub-branch (select octet)\n";
-        std::cout << " 2. Go one level up (step back)\n";
+        std::cout << " 1. Go deeper into a sub-branch\n";
+        std::cout << " 2. Go one level up\n";
         std::cout << " 3. Filter / Print records in the current subtree\n";
-        std::cout << " 4. Quick search via table (enter exact source IP)\n";
+        std::cout << " 4. Quick search via table\n";
         std::cout << " 5. Exit program\n";
         std::cout << "Your choice: ";
         
@@ -331,11 +313,10 @@ int main(int argc, char** argv) {
         int choice;
         std::istringstream stream(menuInput);
         if (!(stream >> choice)) {
-            std::cout << "Invalid input. Enter a number (1-5).\n";
+            std::cout << "Invalid input.\n";
             continue;
         }
 
-        // --- Navigation ---
         if (choice == 1) {
             if (navigator.level() >= 4) {
                 std::cout << "-> You are at a leaf node, cannot go deeper.\n";
@@ -358,7 +339,6 @@ int main(int argc, char** argv) {
             }
         } 
         
-        // --- Filter execution / Printing ---
         else if (choice == 3) {
             DataFrame<FlowRecord>* dataToFilter;
             DataFrame<FlowRecord> collectedData({}); 
@@ -389,7 +369,7 @@ int main(int argc, char** argv) {
 
             if (filterType == 1) {
                 std::string ipText; int mask, portMin, portMax;
-                std::cout << "Destination IP (DST IP): ";
+                std::cout << "Destination IP: ";
                 if (!std::getline(std::cin, ipText) || ipText.empty()) continue;
                 if (!readInteger("Subnet mask (0-32): ", mask)) continue;
                 if (!readIntRange("Ports (min max): ", portMin, portMax)) continue;
@@ -414,15 +394,14 @@ int main(int argc, char** argv) {
                 continue;
             }
 
-            // === SORTING LOGIC INTERSECTION (Level 4) ===
-            std::cout << "Do you want to SORT the retrieved data before printing (Level 4)? (y/n): ";
+            std::cout << "Do you want to SORT the retrieved data before printing (y/n): ";
             std::string sortAnswer;
             std::getline(std::cin, sortAnswer);
 
             if (sortAnswer == "y" || sortAnswer == "Y") {
                 std::cout << "\nSelect sorting comparator:\n";
-                std::cout << " 1. compareDurations (by flow duration, ascending)\n";
-                std::cout << " 2. comparePackets (by sent packets, ascending)\n";
+                std::cout << " 1. compareDurations\n";
+                std::cout << " 2. comparePackets\n";
                 int comparatorChoice;
                 if (!readInteger("Your choice (1-2): ", comparatorChoice)) continue;
 
@@ -435,7 +414,6 @@ int main(int argc, char** argv) {
                     };
                     printProc = [](const FlowRecord& r) {
                         r.print();
-                        std::cout << "  -> [Sorted by: duration = " << r.duration << "]\n";
                     };
                 } else if (comparatorChoice == 2) {
                     comparator = [](const FlowRecord& a, const FlowRecord& b) {
@@ -446,7 +424,6 @@ int main(int argc, char** argv) {
                     };
                     printProc = [](const FlowRecord& r) {
                         r.print();
-                        std::cout << "  -> [Sorted by: packets = " << r.packets << ", packets_rev = " << r.packets_rev << "]\n";
                     };
                 } else {
                     std::cout << "Unknown comparator choice.\n";
@@ -458,7 +435,6 @@ int main(int argc, char** argv) {
                     sortedStructure.emplaceLast().data = r;
                 };
 
-                // Filter data into the sequence structure
                 uniProcessor.execute(dataToFilter->begin(), dataToFilter->end(), selectedPredicate, procInsertInto);
 
                 if (sortedStructure.size() == 0) {
@@ -474,7 +450,6 @@ int main(int argc, char** argv) {
                 uniProcessor.execute(sortedStructure.begin(), sortedStructure.end(), predicateAlwaysTrue, printProc);
 
             } else {
-                // Original unsorted behavior
                 DataFrame<FlowRecord> filteredData({});
                 uniProcessor.execute(dataToFilter->begin(), dataToFilter->end(), selectedPredicate, insertIntoCollection(filteredData));
                 
@@ -487,10 +462,9 @@ int main(int argc, char** argv) {
             }
         } 
         
-        // --- Table ---
         else if (choice == 4) {
             std::cout << "\n--- TABLE SEARCH (SRC IP) ---\n";
-            std::cout << "Enter source IP address (e.g., 147.32.84.165): ";
+            std::cout << "Enter source IP address: ";
             std::string searchIpText;
             
             if (std::getline(std::cin, searchIpText) && !searchIpText.empty()) {
@@ -511,7 +485,6 @@ int main(int argc, char** argv) {
             }
         } 
         
-        // --- Exit ---
         else if (choice == 5) {
             appRunning = false;
             std::cout << "Exiting program.\n";

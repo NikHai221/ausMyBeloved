@@ -194,45 +194,35 @@ template<class Structure>
 void ComplexityAnalyzer<Structure>::runReplications(
     Structure structurePrototype
 ) {
-
-// TODO 01
-// zoznam velkosti
-// zoznam zoznamov rtveni
-
-    std::vector<size_t> sizes;
-    std::vector<std::vector<duration_t>> durations;
-
-    for (size_t i = 0; i < getStepCount(); ++i) {
-        sizes.push_back((i+1) * getStepSize());
+    std::vector<std::size_t> sizes;
+    sizes.reserve(this->getStepCount());
+    for (std::size_t step = 0; step < this->getStepCount(); ++step) {
+        const std::size_t expectedSize = (step + 1) * this->getStepSize();
+        sizes.push_back(expectedSize);
     }
-    
-    for (size_t rep = 0; rep > getReplicationCount(); ++rep) {
-        std::vector<duration_t> res;
-        Structure testedStructure(structurePrototype);
 
-        for (size_t i = 0; i < getStepCount(); ++i) {
-            growToSize(testedStructure, sizes[i]);
-
-
-            auto tStart = std::chrono::high_resolution_clock::now();
-            //zacnime merat cas
-            executeOperation(testedStructure);
-            auto tEnd = std::chrono::high_resolution_clock::now();
-            //zastav merat cas
-
-            res.push_back(std::chrono::duration_cast<duration_t>(tEnd - tStart));
-
-            //uloz trvanie    
+    std::vector<std::vector<duration_t>> results;
+    results.reserve(this->getReplicationCount());
+    for (std::size_t r = 0; r < this->getReplicationCount(); ++r) {
+        std::vector<duration_t> durations;
+        durations.reserve(this->getStepCount());
+        Structure structure(structurePrototype);
+        for (std::size_t step = 0; step < this->getStepCount(); ++step) {
+            const std::size_t expectedSize = sizes[step];
+            this->growToSize(structure, expectedSize);
+            m_beforeOperation(structure);
+            const auto start = std::chrono::high_resolution_clock::now();
+            this->executeOperation(structure);
+            const auto end = std::chrono::high_resolution_clock::now();
+            m_afterOperation(structure);
+            const auto duration
+                = std::chrono::duration_cast<duration_t>(end - start);
+            durations.push_back(duration);
         }
-
-
-        durations.push_back(res);
+        results.push_back(std::move(durations));
     }
 
-    saveToCsvFile(sizes, durations);
-
-// zavolat saveToCsvFile so spravnymi parametrami
-
+    this->saveToCsvFile(sizes, results);
 }
 
 template<class Structure>

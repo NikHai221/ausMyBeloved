@@ -1,0 +1,21 @@
+@startuml
+skinparam linetype ortho
+
+start
+
+:Inicializácia iterátora\n**it = begin**;
+
+while (Je iterátor na konci?) is (Nie)
+  
+  if (Spĺňa aktuálny prvok podmienku) then (Áno)
+    :Vykonaj operáciu nad prvkom;
+  else (Nie)
+    ' Prvok je preskočený
+  endif
+  
+  :Posun na ďalší prvok;
+
+endwhile (Áno)
+
+stop
+@enduml

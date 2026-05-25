@@ -1,0 +1,84 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+
+
+class "ds::amt::ImplicitSequence<T>" as ImplicitSequence {
+}
+class "ds::amt::MultiWayExplicitHierarchy<T>" as MultiWayExplicitHierarchy {
+}
+class "ds::adt::QuickSort<T>" as QuickSort {
+}
+class "ds::adt::Treap<K, V>" as Treap {
+}
+
+struct IP {
+    public ip : unsigned char[4]
+    public toString() const : std::string
+}
+
+struct FlowRecord {
+    public src_ip : IP
+    public dst_ip : IP
+    public src_port : int
+    public dst_port : int
+    public packets : int
+    public packets_rev : int
+    public bytes : int
+    public bytes_rev : int
+    public time_first : int
+    public time_last : int
+    public duration : double
+    public print() const : void
+}
+
+class "DataFrame<T>" as DataFrame {
+    private m_data : std::vector<T>
+    public DataFrame(data: std::vector<T>)
+    public begin() : auto
+    public end() : auto
+    public push_back(item: const T&) : void
+    public size() const : size_t
+}
+
+class UniProc {
+    public execute(begin: Iterator, end: Iterator, predicate: Predicate, processor: Processor) : void
+}
+
+class "Sorter<T>" as Sorter {
+    private qs_algorithm : ds::adt::QuickSort<T>
+    public sort(seq: ds::amt::ImplicitSequence<T>&, comparator: std::function) : void
+}
+
+struct IPNodeData {
+    public octetValue : int
+    public records : ds::amt::ImplicitSequence<FlowRecord*>
+    public operator==(other: const IPNodeData&) const : bool
+}
+
+class HierarchyNavigator {
+    private m_tree : IPHierarchy*
+    private m_current : NodeBlock*
+    public HierarchyNavigator(tree: IPHierarchy&)
+    public current() const : NodeBlock*
+    public canGoUp() const : bool
+    public goUp() : bool
+    public sonCount() const : size_t
+    public level() const : size_t
+    public goToOctet(searchOctet: int) : bool
+}
+
+IPNodeData --> ImplicitSequence
+IP --* FlowRecord
+IP --o Treap
+Sorter *-- QuickSort 
+MultiWayExplicitHierarchy o-- IPNodeData
+DataFrame --> FlowRecord 
+IPHierarchy --> MultiWayExplicitHierarchy 
+HierarchyNavigator *-- IPHierarchy 
+
+
+
+
+@enduml
